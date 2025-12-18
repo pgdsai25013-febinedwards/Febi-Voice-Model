@@ -9,7 +9,7 @@ speaker identity for voice cloning.
 import torch
 import numpy as np
 from pathlib import Path
-from typing import Optional, Union, Tuple
+from typing import Optional, Union, Tuple, Dict
 import logging
 
 logger = logging.getLogger(__name__)
@@ -106,14 +106,16 @@ class TTSModel:
     @torch.no_grad()
     def synthesize(self, text: str, speaker_wav: Optional[Union[str, Path]] = None,
                    speaker_embedding: Optional[np.ndarray] = None,
-                   language: str = "en") -> np.ndarray:
+                   language: str = "en",
+                   emotion: Optional[str] = None,
+                   prosody_params: Optional[Dict] = None) -> np.ndarray:
         """
-        Synthesize speech from text.
+        Synthesize speech from text with optional emotion/prosody conditioning.
         
         The synthesis process:
         1. Text normalization and tokenization
         2. Text encoder converts tokens to hidden states
-        3. Decoder generates mel-spectrogram frames (conditioned on speaker embedding)
+        3. Decoder generates mel-spectrogram frames (conditioned on speaker embedding + prosody)
         4. Vocoder converts mel-spectrogram to waveform
         
         Args:
@@ -121,6 +123,8 @@ class TTSModel:
             speaker_wav: Path to reference audio for voice cloning (alternative to embedding)
             speaker_embedding: Pre-computed speaker embedding vector
             language: Language code (default: "en")
+            emotion: Emotion label for prosody conditioning (e.g., "happy", "sad")
+            prosody_params: Dictionary with prosody parameters (pitch_shift, energy_scale, speed_factor)
         
         Returns:
             Audio waveform as numpy array
@@ -169,6 +173,13 @@ class TTSModel:
                 # Method 3: Default synthesis (no voice cloning)
                 else:
                     logger.info("Synthesizing without speaker conditioning")
+                    
+                    # Apply prosody modifications if provided
+                    if prosody_params is not None:
+                        # Note: Coqui TTS API has limited prosody control
+                        # For full prosody control, would need custom TTS implementation
+                        logger.debug(f"Prosody params provided but limited support in API: {prosody_params}")
+                    
                     output_path = "temp_output.wav"
                     self.tts.tts_to_file(
                         text=text,
@@ -179,6 +190,10 @@ class TTSModel:
                     import soundfile as sf
                     audio, sr = sf.read(output_path)
                     Path(output_path).unlink(missing_ok=True)
+                    
+                    # Apply prosody post-processing if needed
+                    if prosody_params is not None:
+                        audio = self._apply_prosody_post_processing(audio, prosody_params, sr)
                     
                     return audio.astype(np.float32)
             
@@ -218,6 +233,10 @@ class TTSModel:
                     audio = audio / max(abs(audio.max()), abs(audio.min()))
                 
                 logger.info(f"Generated audio with pyttsx3: {len(audio)} samples at {sr} Hz")
+                
+                # Apply prosody modifications if provided
+                if prosody_params is not None:
+                    audio = self._apply_prosody_post_processing(audio, prosody_params, sr)
                 
                 return audio
             
@@ -263,6 +282,56 @@ class TTSModel:
         """
         self.reference_speaker = str(speaker_wav)
         logger.info(f"Set reference speaker: {speaker_wav}")
+    
+    def _apply_prosody_post_processing(self, audio: np.ndarray, 
+                                       prosody_params: Dict, 
+                                       sample_rate: int) -> np.ndarray:
+        """
+        Apply prosody modifications to audio (post-processing).
+        
+        This is a simplified approach. Full prosody control would require
+        model-level conditioning, but we can apply some audio effects here.
+        
+        Args:
+            audio: Audio waveform
+            prosody_params: Dictionary with prosody parameters
+            sample_rate: Audio sample rate
+        
+        Returns:
+            Modified audio waveform
+        """
+        import librosa
+        
+        modified_audio = audio.copy()
+        
+        # Apply speed modification (time stretching)
+        if 'speed_factor' in prosody_params:
+            speed_factor = prosody_params['speed_factor']
+            if speed_factor != 1.0:
+                modified_audio = librosa.effects.time_stretch(modified_audio, rate=speed_factor)
+        
+        # Apply energy scaling (volume)
+        if 'energy_scale' in prosody_params:
+            energy_scale = prosody_params['energy_scale']
+            modified_audio = modified_audio * energy_scale
+            modified_audio = np.clip(modified_audio, -1.0, 1.0)
+        
+        # Note: Pitch shifting requires more complex processing
+        # For now, we'll leave pitch as-is (full pitch control needs vocoder-level changes)
+        if 'pitch_shift' in prosody_params:
+            pitch_shift = prosody_params['pitch_shift']
+            if abs(pitch_shift) > 0.01:  # Only if significant shift
+                # Simple pitch shift using librosa (limited quality)
+                # n_steps is in semitones
+                n_steps = pitch_shift * 12  # Convert to semitones
+                modified_audio = librosa.effects.pitch_shift(
+                    modified_audio, 
+                    sr=sample_rate, 
+                    n_steps=n_steps
+                )
+        
+        logger.debug(f"Applied prosody post-processing: {prosody_params}")
+        return modified_audio
     
     @property
     def output_sample_rate(self) -> int:

@@ -1,14 +1,23 @@
-# Voice Cloning System - Neural Text-to-Speech
+# Conversational AI with Voice Cloning
 
-A college-project-grade Voice Cloning system that can learn a speaker's voice from short audio samples (30s-5 min) and generate speech for arbitrary input text in the learned voice.
+A **Conversational AI System** that learns your voice and responds naturally in conversation. The system combines emotional intelligence, voice cloning, and real-time dialogue to create an AI agent that speaks in your voice.
 
 ## 🎯 Overview
 
-This system implements a **3-stage neural pipeline** for voice cloning:
+This system implements a **4-stage neural pipeline** for conversational AI with personalized voice responses:
 
-1. **Speaker Encoder**: Extracts speaker embeddings from input voice samples
-2. **Text-to-Speech Acoustic Model**: Converts text to mel-spectrogram conditioned on speaker embeddings
-3. **Neural Vocoder**: Converts mel-spectrogram to waveform audio
+1. **ASR (Speech-to-Text)**: Converts user speech audio to text transcriptions
+2. **Conversational LLM**: Generates contextually appropriate responses with emotion detection
+3. **Emotion/Prosody Conditioning**: Maps detected emotions to prosodic parameters (pitch, energy, speed)
+4. **Voice Cloning (TTS)**: Synthesizes natural speech in the user's trained voice with emotional prosody
+
+## 🎤 Key Features
+
+- **🤖 Conversational AI**: Natural dialogue with emotion detection and contextual responses
+- **🎭 Voice Cloning**: AI responses synthesized in your trained voice
+- **💬 Real-time Conversation**: Interactive chat interface with conversation memory
+- **🎵 Emotional Prosody**: Speech synthesis with appropriate emotional expression
+- **🔒 Privacy-Focused**: Local processing with consent requirements
 
 ## 📁 Project Structure
 
@@ -16,9 +25,12 @@ This system implements a **3-stage neural pipeline** for voice cloning:
 voice_cloning/
 ├── models/
 │   ├── __init__.py
-│   ├── speaker_encoder.py      # Speaker embedding extraction
-│   ├── tts_model.py            # Text-to-speech acoustic model
-│   └── vocoder.py              # Neural vocoder
+│   ├── asr_model.py            # Stage 1: Speech-to-Text (ASR)
+│   ├── conversational_llm.py   # Stage 2: Conversational LLM + Emotion Detection
+│   ├── emotion_prosody.py      # Stage 3: Emotion/Prosody Conditioning
+│   ├── tts_model.py            # Stage 4: Text-to-Speech (TTS)
+│   ├── speaker_encoder.py      # Optional: Speaker embedding extraction (for voice cloning)
+│   └── vocoder.py              # Optional: Neural vocoder (integrated in TTS)
 ├── utils/
 │   ├── __init__.py
 │   ├── audio_processing.py     # Audio preprocessing utilities
@@ -29,8 +41,9 @@ voice_cloning/
 ├── outputs/
 │   ├── embeddings/             # Stored speaker embeddings
 │   └── audio/                  # Generated audio files
-├── train_speaker.py            # CLI: Ingest voice samples
-├── synthesize.py               # CLI: Generate speech from text
+├── conversational_ai.py        # Main: 4-stage conversational AI pipeline
+├── train_speaker.py            # Optional: Extract speaker embeddings (voice cloning)
+├── synthesize.py               # Optional: Generate speech from text (voice cloning)
 ├── web_app.py                  # Streamlit web interface
 ├── run_web_app.py              # Launcher script for web app
 └── requirements.txt
@@ -39,37 +52,69 @@ voice_cloning/
 
 ## 🏗️ Architecture
 
-### 1. Speaker Encoder
+The system follows a **4-stage pipeline** where each stage is independent and can be improved/modified separately:
 
-- **Model**: ECAPA-TDNN (pre-trained)
-- **Purpose**: Extracts fixed-length speaker embedding vectors from audio samples
-- **Output**: 192-dimensional embedding vector
-- **How it works**: 
-  - Processes audio through convolutional layers and attention mechanisms
-  - Aggregates temporal information into a single embedding
-  - Captures speaker characteristics (timbre, pitch, accent)
+```
+User Speech (Audio)
+    ↓
+[Stage 1] ASR (Speech-to-Text)
+    ↓
+[Stage 2] Conversational LLM (Dialogue + Emotion Detection)
+    ↓
+[Stage 3] Emotion/Prosody Conditioning
+    ↓
+[Stage 4] Neural Speech Generation (TTS)
+    ↓
+Natural, Emotional Voice Output
+```
 
-### 2. Text-to-Speech Acoustic Model
+### Stage 1: ASR (Speech-to-Text)
 
-- **Model**: Tacotron2 or VITS (pre-trained, fine-tuned with speaker embeddings)
-- **Purpose**: Converts text to mel-spectrogram conditioned on speaker identity
-- **Input**: Text tokens + Speaker embedding
-- **Output**: Mel-spectrogram (time-frequency representation)
+- **Models**: Whisper, SpeechBrain, or Wav2Vec2 (pre-trained)
+- **Purpose**: Converts user's spoken input to text transcriptions
+- **Output**: Text transcription
 - **How it works**:
-  - Encodes text into phoneme sequences
-  - Decoder generates mel-spectrogram frames conditioned on speaker embedding
-  - Uses attention mechanisms to align text and audio
+  - Processes audio through encoder-decoder architecture
+  - Uses attention mechanisms to align audio features with text tokens
+  - Supports multiple languages and accents
+  - Handles various audio quality conditions
 
-### 3. Neural Vocoder
+### Stage 2: Conversational LLM
 
-- **Model**: HiFi-GAN (pre-trained)
-- **Purpose**: Converts mel-spectrogram to waveform
-- **Input**: Mel-spectrogram
-- **Output**: Raw audio waveform
+- **Models**: GPT-2 (local), OpenAI API, or Anthropic API
+- **Purpose**: Generates contextually appropriate responses and detects emotions
+- **Input**: User text + conversation history
+- **Output**: Response text + detected emotion label + emotion confidence
 - **How it works**:
-  - Uses Generative Adversarial Network (GAN) architecture
-  - Generator converts spectrogram to waveform
-  - Multi-period discriminator ensures high-quality audio
+  - Maintains conversation history for context
+  - Generates natural dialogue responses
+  - Detects emotions from text using classification models
+  - Provides emotion labels and confidence scores
+
+### Stage 3: Emotion/Prosody Conditioning
+
+- **Model**: Rule-based + learned mappings (can be replaced with learned models)
+- **Purpose**: Converts emotions to prosodic parameters for speech synthesis
+- **Input**: Emotion label + intensity
+- **Output**: Prosodic parameters (pitch shift, energy scale, speed factor, pitch variance)
+- **How it works**:
+  - Maps emotion labels to prosodic feature vectors
+  - Controls pitch (happy = higher, sad = lower)
+  - Controls energy/loudness (excited = higher, calm = lower)
+  - Controls speaking rate (excited = faster, sad = slower)
+  - Adjusts parameters based on emotion intensity
+
+### Stage 4: Neural Speech Generation (TTS)
+
+- **Models**: Tacotron2, VITS, or pyttsx3 (fallback)
+- **Purpose**: Synthesizes natural speech with emotional prosody
+- **Input**: Text + prosody parameters
+- **Output**: Audio waveform with emotional expression
+- **How it works**:
+  - Encodes text into hidden representations
+  - Generates mel-spectrogram conditioned on prosody parameters
+  - Converts mel-spectrogram to audio waveform using vocoder
+  - Applies post-processing for pitch, energy, and speed control
 
 ## 📦 Installation
 
@@ -87,9 +132,10 @@ voice_cloning/
    ```
 
 4. **Download pre-trained models** (handled automatically on first run):
-   - Speaker Encoder: ECAPA-TDNN from SpeechBrain
-   - TTS Model: Tacotron2/VITS from Coqui TTS
-   - Vocoder: HiFi-GAN from Coqui TTS
+   - ASR: Whisper (OpenAI) or SpeechBrain
+   - LLM: GPT-2 (transformers) or API models
+   - Emotion Detection: DistilRoBERTa-based emotion classifier
+   - TTS: Tacotron2/VITS from Coqui TTS (optional, falls back to pyttsx3)
 
 ## ⚡ Quick Start
 
@@ -133,8 +179,9 @@ For an easier experience, use the web interface instead of command line:
 3. **Open your browser** to `http://localhost:8501`
 
 The web app provides:
-- 🎤 **Upload & Train**: Upload audio files and train speaker voices (requires Coqui TTS)
-- 🔊 **Synthesize**: Generate speech with a simple text input
+- 🎤 **Train Speaker**: Upload audio files and train personalized voice models
+- 🔊 **Synthesize Speech**: Test voice cloning with custom text input
+- 🤖 **Conversational AI**: Interactive chat where AI responds in your voice
 - ▶️ **Audio Playback**: Listen to generated speech directly
 - 📥 **Download**: Save synthesized audio files
 
@@ -155,6 +202,51 @@ The web app provides:
 To enable full voice cloning features, switch to Python 3.11 and install Coqui TTS.
 
 ## 🚀 Usage
+
+### Conversational AI (Recommended)
+
+The main functionality is the **4-stage conversational AI pipeline**:
+
+#### Interactive Mode
+```bash
+python conversational_ai.py --interactive
+```
+
+#### Single Input (Text)
+```bash
+python conversational_ai.py --text "Hello! How are you?" --output response.wav
+```
+
+#### Single Input (Audio)
+```bash
+python conversational_ai.py --audio user_speech.wav --output response.wav
+```
+
+The system will:
+1. Transcribe speech (if audio input)
+2. Generate contextual response with emotion detection
+3. Convert emotion to prosody parameters
+4. Synthesize emotional speech output
+
+### Voice Cloning (Your Voice)
+
+**Yes, the system can speak with YOUR voice!** 🎤
+
+See **[VOICE_CLONING_GUIDE.md](VOICE_CLONING_GUIDE.md)** for complete instructions.
+
+**Quick Start:**
+```bash
+# 1. Record 30s-5min of your voice, save to data/speakers/my_voice/
+# 2. Extract embedding (optional)
+python train_speaker.py --speaker_name my_voice --audio_dir data/speakers/my_voice/
+
+# 3. Generate speech with your voice
+python synthesize.py --speaker_name my_voice --text "Hello, this is my voice!" --output output.wav
+```
+
+**⚠️ Important:** Voice cloning requires **Coqui TTS** (not the pyttsx3 fallback). See the guide for setup instructions.
+
+### Voice Cloning Details
 
 ### Step 1: Prepare Voice Samples
 
@@ -240,7 +332,32 @@ Before using this system, ensure you have consent documentation that includes:
 - Storage and deletion policies
 - Rights to withdraw consent
 
-## 🔬 How Voice Cloning Works
+## 🔬 How the System Works
+
+### Conversational AI Pipeline
+
+1. **Speech Understanding (ASR)**:
+   - Converts user's spoken input to text
+   - Uses state-of-the-art ASR models (Whisper, SpeechBrain)
+   - Handles various accents and audio quality
+
+2. **Dialogue Generation (LLM)**:
+   - Maintains conversation history for context
+   - Generates natural, contextual responses
+   - Detects emotions from text (happy, sad, excited, etc.)
+
+3. **Prosody Conditioning**:
+   - Maps detected emotions to prosodic parameters
+   - Controls pitch (higher for happy, lower for sad)
+   - Controls energy/loudness and speaking rate
+   - Adjusts based on emotion intensity
+
+4. **Emotional Speech Synthesis**:
+   - Generates speech with natural prosody
+   - Expresses emotions through pitch, energy, and speed
+   - Creates natural conversational flow
+
+### Voice Cloning (Optional Feature)
 
 1. **Speaker Representation Learning**:
    - Speaker encoder learns to map audio to a fixed-dimensional space
@@ -285,6 +402,14 @@ Before using this system, ensure you have consent documentation that includes:
 ## 🛠️ Technical Details
 
 ### Pre-trained Models Used:
+
+**Conversational AI Pipeline:**
+- **ASR**: Whisper (OpenAI), SpeechBrain, or Wav2Vec2
+- **LLM**: GPT-2 (local) or API models (OpenAI, Anthropic)
+- **Emotion Detection**: DistilRoBERTa-based classifier
+- **TTS**: Tacotron2/VITS (Coqui TTS) or pyttsx3 (fallback)
+
+**Voice Cloning (Optional):**
 - **Speaker Encoder**: ECAPA-TDNN (SpeechBrain)
 - **TTS Model**: Tacotron2 (Coqui TTS) or VITS
 - **Vocoder**: HiFi-GAN (Coqui TTS)
@@ -301,11 +426,21 @@ Before using this system, ensure you have consent documentation that includes:
 
 ## 📚 References
 
-- ECAPA-TDNN: [SpeechBrain](https://speechbrain.github.io/)
+**ASR Models:**
+- Whisper: [Radford et al., 2022](https://arxiv.org/abs/2212.04356)
+- SpeechBrain: [Ravanelli et al., 2021](https://arxiv.org/abs/2106.04624)
+
+**Language Models:**
+- GPT-2: [Radford et al., 2019](https://arxiv.org/abs/1909.05858)
+
+**TTS Models:**
 - Tacotron2: [Shen et al., 2018](https://arxiv.org/abs/1712.05884)
 - VITS: [Kim et al., 2021](https://arxiv.org/abs/2106.06103)
 - HiFi-GAN: [Kong et al., 2020](https://arxiv.org/abs/2010.05646)
-- Coqui TTS: [Coqui AI](https://github.com/coqui-ai/TTS)
+
+**Libraries:**
+- SpeechBrain: [speechbrain.github.io](https://speechbrain.github.io/)
+- Coqui TTS: [github.com/coqui-ai/TTS](https://github.com/coqui-ai/TTS)
 
 ## 📄 License
 

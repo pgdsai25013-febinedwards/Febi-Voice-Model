@@ -1,7 +1,7 @@
 """
-Voice Cloning Web App
+Voice Cloning & Conversational AI Web App
 
-A Streamlit web interface for the voice cloning system.
+A Streamlit web interface for voice cloning and conversational AI.
 """
 
 import streamlit as st
@@ -12,6 +12,8 @@ import tempfile
 import os
 import shutil
 from datetime import datetime
+import time
+import base64
 
 # Add project root to path
 sys.path.insert(0, str(Path(__file__).parent))
@@ -19,6 +21,13 @@ sys.path.insert(0, str(Path(__file__).parent))
 from models.tts_model import TTSModel
 # Speaker encoder will be imported dynamically when needed
 SPEAKER_ENCODER_AVAILABLE = False
+
+# Try to import ConversationalAI
+try:
+    from conversational_ai import ConversationalAI
+    CONVERSATIONAL_AI_AVAILABLE = True
+except ImportError:
+    CONVERSATIONAL_AI_AVAILABLE = False
 
 from utils.text_processing import normalize_text, validate_text, split_long_text
 from utils.audio_processing import process_audio_directory, save_audio
@@ -62,8 +71,8 @@ tts_caps = check_tts_capabilities()
 
 # Page configuration
 st.set_page_config(
-    page_title="Voice Cloning System",
-    page_icon="🎤",
+    page_title="Conversational AI with Voice Cloning",
+    page_icon="🤖",
     layout="wide",
     initial_sidebar_state="expanded"
 )
@@ -278,8 +287,8 @@ def main():
     create_directories()
 
     # Main header
-    st.markdown('<h1 class="main-header">🎤 Voice Cloning System</h1>', unsafe_allow_html=True)
-    st.markdown("**Neural Text-to-Speech Voice Cloning** - Learn a speaker's voice from audio samples and generate speech in their voice.")
+    st.markdown('<h1 class="main-header">🤖 Conversational AI with Voice Cloning</h1>', unsafe_allow_html=True)
+    st.markdown("**AI Agent that learns your voice and responds naturally** - Train the system with your voice samples and have conversations where the AI speaks in your voice.")
 
     # Ethics warning
     display_ethics_warning()
@@ -298,27 +307,28 @@ def main():
 
     # Sidebar for navigation
     st.sidebar.title("Navigation")
-    page = st.sidebar.radio("Choose a function:", ["🏠 Home", "🎤 Train Speaker", "🔊 Synthesize Speech"])
+    page = st.sidebar.radio("Choose a function:", ["🏠 Home", "🎤 Train Speaker", "🔊 Synthesize Speech", "🤖 Conversational AI"])
 
     if page == "🏠 Home":
-        st.header("Welcome to Voice Cloning System")
+        st.header("Welcome to Conversational AI with Voice Cloning")
 
         st.markdown("""
-        This web interface provides easy access to our neural voice cloning system.
+        This web interface provides access to our conversational AI system that can learn your voice and respond naturally.
 
         ### How it works:
-        1. **Train Speaker**: Upload audio samples (30s-5min) to create a speaker profile
-        2. **Synthesize Speech**: Generate speech in the trained voice using any text
+        1. **Train Speaker**: Upload audio samples to teach the AI your voice
+        2. **Synthesize Speech**: Test voice cloning with custom text
+        3. **Conversational AI**: Have natural conversations where the AI responds in your voice
 
         ### Features:
-        - 🎯 Few-shot learning (minimal audio required)
-        - 🎵 High-quality neural synthesis
-        - 🔒 Privacy-focused with consent requirements
-        - 📱 Easy-to-use web interface
+        - 🎭 **Emotional AI**: Detects and responds with appropriate emotions
+        - 🎤 **Voice Cloning**: AI responses in your trained voice
+        - 💬 **Natural Conversation**: Context-aware dialogue with memory
+        - 🔄 **Real-time Interaction**: Back-and-forth conversation flow
 
         ### Requirements:
         - Clean audio samples (WAV/MP3 recommended)
-        - At least 30 seconds of speech
+        - At least 30 seconds of speech for voice training
         - Clear speaker with minimal background noise
         """)
 
@@ -510,11 +520,143 @@ def main():
                     
                     st.rerun()  # Refresh to show results
 
+    elif page == "🤖 Conversational AI":
+        st.header("Conversational AI with Your Voice")
+
+        if not CONVERSATIONAL_AI_AVAILABLE:
+            st.error("❌ **Conversational AI Not Available**")
+            st.warning("The conversational AI system requires additional dependencies. Please check the installation.")
+            return
+
+        if not tts_caps['voice_cloning']:
+            st.warning("⚠️ **Limited Voice Cloning**")
+            st.info("For best results, use a trained speaker voice. Currently using system TTS fallback.")
+
+        st.markdown("""
+        Have a natural conversation with an AI that responds in your voice!
+
+        ### How it works:
+        1. **Select Your Voice**: Choose a trained speaker (or use system default)
+        2. **Record or Type**: Speak naturally or type your message
+        3. **AI Responds**: Get contextual responses with emotion
+        4. **Hear Your Voice**: Responses are synthesized in your voice
+
+        ### Features:
+        - 🎭 **Emotional Responses**: AI detects and responds with appropriate emotions
+        - 🎤 **Voice Cloning**: Responses in your trained voice
+        - 💬 **Context Awareness**: Maintains conversation history
+        - 🔄 **Real-time Interaction**: Natural back-and-forth dialogue
+        """)
+
+        # Get available speakers
+        embeddings_dir = Path("outputs/embeddings")
+        available_speakers = []
+        if embeddings_dir.exists():
+            available_speakers = [f.stem for f in embeddings_dir.glob("*.npy")]
+
+        if not available_speakers and tts_caps['voice_cloning']:
+            st.warning("No trained speakers available. The AI will use default voices.")
+            st.info("Go to 'Train Speaker' to add your voice for personalized responses.")
+            available_speakers = ["Default Voice"]
+
+        # Speaker selection
+        if available_speakers:
+            selected_speaker = st.selectbox("Select Your Voice", available_speakers)
+        else:
+            selected_speaker = "System Default"
+            st.info("Using system default voice (voice cloning not available)")
+
+        # Initialize conversational AI in session state
+        if 'conversational_ai' not in st.session_state:
+            try:
+                with st.spinner("Initializing Conversational AI..."):
+                    st.session_state.conversational_ai = ConversationalAI()
+                st.success("✅ AI initialized and ready for conversation!")
+            except Exception as e:
+                st.error(f"Failed to initialize Conversational AI: {e}")
+                return
+
+        # Conversation history
+        if 'conversation_history' not in st.session_state:
+            st.session_state.conversation_history = []
+
+        # Display conversation history
+        st.subheader("💬 Conversation")
+
+        # Create containers for conversation
+        conversation_container = st.container()
+
+        with conversation_container:
+            if not st.session_state.conversation_history:
+                st.info("👋 Start a conversation! Type a message or record your voice below.")
+            else:
+                for i, (role, message, emotion, audio_path) in enumerate(st.session_state.conversation_history):
+                    if role == "user":
+                        with st.chat_message("user"):
+                            st.write(f"🗣️ **You:** {message}")
+                    else:  # assistant
+                        with st.chat_message("assistant"):
+                            st.write(f"🤖 **AI** ({emotion}): {message}")
+                            if audio_path and os.path.exists(audio_path):
+                                st.audio(audio_path, format="audio/wav")
+
+        # Input section
+        st.subheader("Your Turn")
+
+        # Text input option
+        text_input = st.text_input("Type your message:", key="text_input")
+
+        # Audio recording option (placeholder - would need additional setup)
+        st.info("🎤 **Voice Input**: Audio recording requires additional browser permissions. For now, please type your messages.")
+
+        # Send button
+        if st.button("Send Message", type="primary"):
+            if not text_input.strip():
+                st.error("Please enter a message.")
+            else:
+                # Add user message to history
+                st.session_state.conversation_history.append(("user", text_input.strip(), None, None))
+
+                # Process through conversational AI
+                with st.spinner("AI is thinking..."):
+                    try:
+                        # Process text input (skip ASR)
+                        response_text, response_audio, detected_emotion, prosody_params = \
+                            st.session_state.conversational_ai.process_text_input(text_input.strip())
+
+                        # Save audio response
+                        with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as temp_file:
+                            audio_path = temp_file.name
+                            save_audio(response_audio, audio_path, sample_rate=22050)
+
+                        # Add AI response to history
+                        st.session_state.conversation_history.append(("assistant", response_text, detected_emotion, audio_path))
+
+                        st.success(f"AI responded with emotion: **{detected_emotion}**")
+                        st.rerun()
+
+                    except Exception as e:
+                        st.error(f"Error processing conversation: {e}")
+
+        # Clear conversation button
+        if st.button("🗑️ Clear Conversation"):
+            # Clean up audio files
+            for _, _, _, audio_path in st.session_state.conversation_history:
+                if audio_path and os.path.exists(audio_path):
+                    try:
+                        os.unlink(audio_path)
+                    except:
+                        pass
+
+            st.session_state.conversation_history = []
+            st.success("Conversation cleared!")
+            st.rerun()
+
     # Footer
     st.markdown("---")
     st.markdown("""
     <div style="text-align: center; color: #666;">
-    <p>Voice Cloning System - Educational & Research Use Only</p>
+    <p>Conversational AI with Voice Cloning - Educational & Research Use Only</p>
     <p>⚠️ Always label AI-generated speech appropriately</p>
     </div>
     """, unsafe_allow_html=True)
