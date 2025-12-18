@@ -1,0 +1,5 @@
+# Place speaker audio samples in subdirectories:
+# data/speakers/speaker_name/sample1.wav
+# data/speakers/speaker_name/sample2.wav
+# etc.
+
